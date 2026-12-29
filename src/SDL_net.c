@@ -187,6 +187,8 @@ static int WindowsPoll(struct pollfd *fds, unsigned int nfds, int timeout)
 #ifdef USE_NETLINK
 #include <linux/netlink.h>
 #include <linux/rtnetlink.h>
+#elif defined(SDL_PLATFORM_IRIX)
+#include "SDL_net_irix.h"
 #else
 #include <ifaddrs.h>
 #endif
@@ -488,7 +490,7 @@ static void RefreshInterfaces(void)  // WINDOWS VERSION
     SDL_free(addrs);
 }
 
-#elif defined(SDL_PLATFORM_LINUX) || defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_APPLE) || defined(SDL_PLATFORM_FREEBSD) || defined(SDL_PLATFORM_OPENBSD) || defined(SDL_PLATFORM_NETBSD)
+#elif defined(SDL_PLATFORM_LINUX) || defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_APPLE) || defined(SDL_PLATFORM_FREEBSD) || defined(SDL_PLATFORM_OPENBSD) || defined(SDL_PLATFORM_NETBSD) || defined(SDL_PLATFORM_IRIX)
 
 // AF_NETLINK covers Linux (and by extension Android). PF_ROUTE covers the BSDs (and by extension Apple platforms).
 // This doesn't cover all Unix platforms that ever existed, but this hits just about everything that is still being maintained seriously.
@@ -829,7 +831,14 @@ static NET_Status ResolveAddress(NET_Address *addr)
     int rc;
 
     //SDL_Log("getaddrinfo '%s'", addr->hostname);
+    #ifdef SDL_PLATFORM_IRIX
+    struct addrinfo hints;
+    SDL_zero(hints);
+    hints.ai_family = irix_address_family;
+    rc = getaddrinfo(addr->hostname, NULL, &hints, &ainfo);
+    #else
     rc = getaddrinfo(addr->hostname, NULL, NULL, &ainfo);
+    #endif
     //SDL_Log("rc=%d", rc);
     if (rc != 0) {
         addr->errstr = CreateGetAddrInfoErrorString(rc);
@@ -1005,6 +1014,10 @@ bool NET_Init(void)
     }
     #else
     signal(SIGPIPE, SIG_IGN);
+    #endif
+
+    #ifdef SDL_PLATFORM_IRIX
+    FindIrixAddressFamily();
     #endif
 
     SDL_zeroa(resolver_threads);
@@ -1337,7 +1350,11 @@ static struct addrinfo *MakeAddrInfoWithPort(const NET_Address *addr, const int 
     // want to keep things generic and also not set up a port at resolve time.
     struct addrinfo hints;
     SDL_zero(hints);
+    #ifdef SDL_PLATFORM_IRIX
+    hints.ai_family = ainfo ? ainfo->ai_family : irix_address_family;
+    #else
     hints.ai_family = ainfo ? ainfo->ai_family : AF_UNSPEC;
+    #endif
     hints.ai_socktype = socktype;
     //hints.ai_protocol = ainfo ? ainfo->ai_protocol : 0;
     hints.ai_flags = AI_NUMERICHOST | AI_NUMERICSERV | (!ainfo ? AI_PASSIVE : 0);
